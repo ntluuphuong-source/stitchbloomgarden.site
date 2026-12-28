@@ -30,6 +30,7 @@ export const TEXT = {
   gcols: ['Số ô ngang', 'Cells across'], grows: ['Số ô dọc', 'Cells down'],
   gsame: ['Dùng lưới này cho mọi trang biểu đồ', 'Use this grid for every chart page'], gok: ['Đọc biểu đồ', 'Read the chart'],
   noGrid: ['App chưa tự tìm được lưới trong file này. Bạn chỉ giúp vị trí biểu đồ nhé.', 'No grid was found automatically in this file. Please show where the chart is.'],
+  lock: ['Khoá để tránh bấm nhầm', 'Lock to prevent slips'], unlock: ['Mở khoá', 'Unlock'], lockedNow: ['Đã khoá. Vẫn di chuyển và phóng to được', 'Locked. You can still move and zoom'], lockedTap: ['Đang khoá. Bấm nút ổ khoá ở trên để thêu tiếp', 'Locked. Tap the padlock above to continue'], unlockedNow: ['Đã mở khoá', 'Unlocked'],
   undo: ['Hoàn tác', 'Undo'], redo: ['Làm lại', 'Redo'], fit: ['Xem toàn bộ', 'Fit to screen'], more: ['Tuỳ chọn', 'Options'],
   tPan: ['Di chuyển', 'Move'], tPen: ['Đánh dấu', 'Mark'], tRect: ['Vùng chọn', 'Area'], tTen: ['Ô 10×10', '10×10'], tPin: ['Ghim chỉ', 'Park'],
   hPan: ['Chạm vào một ô để tô sáng màu đó', 'Tap a cell to highlight its colour'],

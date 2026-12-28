@@ -526,6 +526,7 @@ async function openChart(id) {
   setTool(memo.get('tool') || 'pen');
   drawPalette();
   resize(); // after the palette is filled, because it takes room from the chart on phones
+  showLock();
   if (state.view) Object.assign(V, state.view);
   else fit();
   const mine = cur;
@@ -867,6 +868,7 @@ function commit(list) {
 $('undo').onclick = () => { const l = undoList.pop(); if (l) { redoList.push(l); flip(l); } };
 $('redo').onclick = () => { const l = redoList.pop(); if (l) { undoList.push(l); flip(l); } };
 $('fit').onclick = fit;
+$('mFit').onclick = () => { $('dMenu').close(); fit(); saveSoon(); };
 
 function block(a, b) {
   // all eligible cells done already: clear them, otherwise finish them
@@ -910,8 +912,8 @@ cv.onpointerdown = (e) => {
   }
   if (fingers.size > 2) return;
   const cell = cellAt(...p);
-  const use = e.button === 1 || e.button === 2 || space ? 'pan' : tool;
-  stroke = { use, from: p, last: p, cell, moved: false, list: [], plain: use !== tool };
+  const use = e.button === 1 || e.button === 2 || space || cur.state.locked ? 'pan' : tool;
+  stroke = { use, from: p, last: p, cell, moved: false, list: [], plain: use !== tool || cur.state.locked };
   if (use === 'pen') {
     if (!inside(cell)) return;
     const i = cell[1] * cur.state.cols + cell[0];
@@ -988,7 +990,10 @@ const up = (e) => {
       else if (stitched(i)) cur.state.parks[i] = 1;
       saveSoon();
     } else choose(stitched(i) && cur.state.cells[i] !== sel ? cur.state.cells[i] : 0);
-  } else saveSoon();
+  } else {
+    if (cur.state.locked && !q.moved && !e.button) toast(t('lockedTap'));
+    saveSoon();
+  }
   draw();
 };
 cv.onpointerup = cv.onpointercancel = up;
@@ -1008,10 +1013,12 @@ const KEYS = { h: 'pan', d: 'pen', r: 'rect', t: 'ten', p: 'pin' };
 addEventListener('keydown', (e) => {
   if (view !== 'work' || document.querySelector('dialog[open]') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
+  if (cur.state.locked && (KEYS[k] || k === 'n' || k === 'escape')) return toast(t('lockedTap'));
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) {
     e.preventDefault();
     $(k === 'y' || e.shiftKey ? 'redo' : 'undo').click();
   } else if (e.ctrlKey || e.metaKey || e.altKey) return;
+  else if (k === 'l') $('lock').click();
   else if (KEYS[k]) setTool(KEYS[k]);
   else if (k === '+' || k === '=') zoom(1.25, W / 2, H / 2);
   else if (k === '-') zoom(0.8, W / 2, H / 2);
@@ -1028,6 +1035,27 @@ addEventListener('keydown', (e) => {
   }
 });
 addEventListener('keyup', (e) => { if (e.key === ' ') space = false; });
+
+/* lock: during a break nothing can be marked or picked, only moved and zoomed */
+function showLock() {
+  const on = !!cur.state.locked;
+  $('lock').ariaPressed = String(on);
+  $('lock').title = $('lock').ariaLabel = t(on ? 'unlock' : 'lock');
+  $('lock').querySelector('use').setAttribute('href', on ? '#i-lock' : '#i-unlock');
+  $('work').classList.toggle('locked', on);
+  for (const id of ['tools', 'pal', 'active']) $(id).inert = on;
+  cv.style.cursor = on || tool === 'pan' ? 'grab' : 'crosshair';
+  refresh();
+}
+$('lock').onclick = () => {
+  cur.state.locked = !cur.state.locked;
+  $('pal').classList.remove('open');
+  showLock();
+  toast(t(cur.state.locked ? 'lockedNow' : 'unlockedNow'));
+  saveSoon();
+};
+// a click on the switched-off panels lands on the frame around them
+$('work').addEventListener('click', (e) => { if (e.target === $('work') && cur?.state.locked) toast(t('lockedTap')); });
 
 const HINT = { pan: 'hPan', pen: 'hPen', rect: 'hRect', ten: 'hTen', pin: 'hPin' };
 function setTool(name) {
@@ -1093,8 +1121,8 @@ function refresh() {
   const p = percent({ all, done: all - open });
   $('wpct').textContent = `${p}% · ${num(all - open)} / ${num(all)}`;
   $('wbar').style.width = p + '%';
-  $('undo').disabled = !undoList.length;
-  $('redo').disabled = !redoList.length;
+  $('undo').disabled = state.locked || !undoList.length;
+  $('redo').disabled = state.locked || !redoList.length;
   for (const b of $('list').querySelectorAll('.sym')) {
     const i = b.dataset.id - 1;
     b.ariaPressed = String(sel === i + 1);
