@@ -81,6 +81,9 @@ body[data-view=work]{overflow:hidden;position:fixed;inset:0}
 .sym{width:100%;display:grid;grid-template-columns:32px 14px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;border-color:transparent;padding:7px 8px}
 .sym b{display:block;line-height:1.2}.sym small{display:block;color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sym u{text-decoration:none;font-size:14px;font-variant-numeric:tabular-nums;text-align:right;line-height:1.25}
+.row{display:flex;align-items:center;gap:2px}.row .sym{flex:1;min-width:0}.row .icon{flex:none;color:var(--dim)}.row .icon.on{color:light-dark(#8f1422,#ffc4c8)}.sym .was{color:light-dark(#8f1422,#ffc4c8)}
+#wSw{width:22px;height:52px;border-radius:3px;box-shadow:inset 0 0 0 1px #0002}#dSwap .symHead div{display:grid;line-height:1.3}#dSwap small,#wNow{color:var(--dim);font-size:13px}#dSwap h4{margin:0 0 6px}
+#wList{display:grid;gap:4px;max-height:38dvh;overflow:auto}#wList button{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;text-align:left;padding:5px 8px}#wList i{height:32px;border-radius:3px;box-shadow:inset 0 0 0 1px #0002}#wList b,#wList small{display:block;line-height:1.3}
 .sym[aria-pressed=true]{background:var(--on)}.sym.done{opacity:.55}
 
 dialog{border:0;border-radius:10px;background:var(--bg);color:var(--ink);padding:20px;width:min(420px,calc(100vw - 28px));max-height:calc(100dvh - 40px);overflow:auto;box-shadow:0 12px 50px #0006}
@@ -102,6 +105,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;color:var(--dim);marg
 #pal:not(.open) .palTop{display:none}
 #pal:not(.open) #palOpen{display:grid;place-items:center;width:52px;padding:0;border:0;border-right:1px solid var(--line);border-radius:0;flex:none}
 #pal:not(.open) #list{display:flex;gap:4px;padding:5px 8px;overflow:auto hidden}
+#pal:not(.open) .row{flex:none}#pal:not(.open) .row .icon{display:none}
 #pal:not(.open) .sym{width:auto;flex:none;grid-template-columns:30px auto;gap:0 8px;padding:4px 8px}
 #pal:not(.open) .sym i,#pal:not(.open) .sym small{display:none}#pal:not(.open) .sym img{grid-row:1/3;width:30px;height:30px}#pal:not(.open) .sym u{text-align:left;font-size:13px;color:var(--dim)}#pal:not(.open) .sym u span{display:none}
 #pal.open{position:fixed;inset:14dvh 0 0;z-index:5;border:0;border-radius:14px 14px 0 0;box-shadow:0 -8px 40px #0006}

@@ -138,6 +138,13 @@
   <label><span data-t="merge"></span><select id="eMerge"></select></label>
   <div class="acts"><button data-close data-t="cancel"></button><button id="eSave" class="pri" data-t="save"></button></div></dialog>
 
+<dialog id="dSwap"><h3 data-t="swap"></h3>
+  <div class="symHead"><img id="wPic" alt=""><i id="wSw"></i><div><small data-t="swapOrig"></small><b id="wOrig"></b><span id="wNow"></span></div></div>
+  <label><span data-t="swapFind"></span><input id="wIn" autocomplete="off" maxlength="40" enterkeyhint="done"></label>
+  <div><h4 id="wHead"></h4><div id="wList"></div></div>
+  <button id="wBack"></button>
+  <button data-close data-t="cancel"></button></dialog>
+
 <dialog id="dAsk"><h3 id="qTitle"></h3><p id="qText"></p><input id="qIn" autocomplete="off"><div class="acts"><button id="qNo" data-t="cancel"></button><button id="qYes" class="pri"></button></div></dialog>
 
 <dialog id="dPdf"><div class="pager row3"><button id="oPrev" data-l="prev"><svg><use href="#i-back"/></svg></button><b id="oNo"></b><button id="oNext" data-l="next"><svg class="flip"><use href="#i-back"/></svg></button></div><div class="scroll"><canvas id="oPage"></canvas></div><button data-close data-t="close"></button></dialog>
@@ -154,6 +161,7 @@
 <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></symbol>
 <symbol id="i-find" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
 <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/></symbol>
+<symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
 <symbol id="i-hand" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3L9.5 5.500M12 3l2.500 2.500M12 21l-2.500-2.500M12 21l2.500-2.500M3 12l2.500-2.500M3 12l2.500 2.500M21 12l-2.500-2.500M21 12l-2.500 2.500"/></symbol>
 <symbol id="i-stitch" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke-width="4"/></symbol>

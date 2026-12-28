@@ -1048,17 +1048,21 @@ function drawPalette() {
     how === 'code' ? (state.symbols[a].code || '~').localeCompare(state.symbols[b].code || '~', 'en', { numeric: true })
     : how === 'left' ? (left[a] || 1e9) - (left[b] || 1e9)
     : n[b] - n[a]);
+  const at = $('list').scrollTop;
   $('list').replaceChildren(
     ...ids.map((i) => {
       const s = state.symbols[i];
       const sw = el('i');
       sw.style.background = s.hex || PLAIN;
       const b = el('button', { className: 'sym', onclick: () => choose(sel === i + 1 ? 0 : i + 1) },
-        el('img', { src: s.pic, alt: '' }), sw, el('span', {}, el('b', { textContent: label(s) }), el('small', { textContent: s.name })), el('u'));
+        el('img', { src: s.pic, alt: '' }), sw, el('span', {}, el('b', { textContent: label(s) }), ...(s.was ? [el('small', { className: 'was', textContent: t('swapFor', { c: s.was.code }) })] : []), el('small', { textContent: s.name })), el('u'));
       b.dataset.id = i + 1;
-      return b;
+      const w = el('button', { className: 'icon' + (s.was ? ' on' : ''), title: t('swap'), ariaLabel: `${t('swap')}: ${label(s)}`, onclick: () => openSwap(i) });
+      w.innerHTML = '<svg><use href="#i-swap"/></svg>';
+      return el('div', { className: 'row' }, b, w);
     }),
   );
+  $('list').scrollTop = at;
   refresh();
 }
 function refresh() {
@@ -1072,7 +1076,7 @@ function refresh() {
   $('wbar').style.width = p + '%';
   $('undo').disabled = !undoList.length;
   $('redo').disabled = !redoList.length;
-  for (const b of $('list').children) {
+  for (const b of $('list').querySelectorAll('.sym')) {
     const i = b.dataset.id - 1;
     b.ariaPressed = String(sel === i + 1);
     b.classList.toggle('done', !left[i]);
@@ -1083,7 +1087,7 @@ function refresh() {
     const s = state.symbols[sel - 1];
     $('aPic').src = s.pic;
     $('aSw').style.background = s.hex || PLAIN;
-    $('aCode').textContent = [label(s), s.name].filter(Boolean).join(' ');
+    $('aCode').textContent = [label(s), s.was ? `(${t('swapFor', { c: s.was.code })})` : s.name].filter(Boolean).join(' ');
     $('aLeft').textContent = left[sel - 1] ? t('left', { n: num(left[sel - 1]) }) : t('finished');
     $('aNext').disabled = !left[sel - 1];
   }
@@ -1142,6 +1146,7 @@ $('eSave').onclick = () => {
   s.name = $('eName').value.trim();
   s.hex = $('eHex').value;
   s.fabric = $('eFabric').checked;
+  if (s.was?.code === s.code) delete s.was;
   const to = +$('eMerge').value;
   if (to) for (let i = 0; i < state.cells.length; i++) if (state.cells[i] === sel) state.cells[i] = to;
   // finished marks make no sense on bare fabric
@@ -1153,6 +1158,83 @@ $('eSave').onclick = () => {
   drawPalette();
   saveSoon();
 };
+
+/* use another thread: the chart's own thread stays in s.was so it can be shown and restored */
+const lab = (hex) => {
+  const [r, g, b] = rgb(hex).map((v) => ((v /= 255) > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92));
+  const f = (v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505);
+  const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+  const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+};
+// CIE94: greys are judged strictly, vivid colours more loosely, as the eye does
+function apart(p, q) {
+  const c1 = Math.hypot(p[1], p[2]);
+  const c2 = Math.hypot(q[1], q[2]);
+  const dc = c1 - c2;
+  const dh = Math.max(0, (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 - dc * dc);
+  return Math.hypot(p[0] - q[0], dc / (1 + 0.045 * c1), Math.sqrt(dh) / (1 + 0.015 * c1));
+}
+const findDmc = (raw) => engine.dmcByCode.get(raw.toUpperCase()) || engine.dmcByCode.get('0' + raw);
+let swapping = -1;
+function openSwap(i) {
+  swapping = i;
+  const s = cur.state.symbols[i];
+  const o = s.was || s;
+  $('wPic').src = s.pic;
+  $('wSw').style.background = o.hex || PLAIN;
+  $('wOrig').textContent = [label(o), o.name].filter(Boolean).join(' ');
+  $('wNow').textContent = s.was ? t('swapNow', { c: [s.code, s.name].filter(Boolean).join(' ') }) : '';
+  $('wBack').hidden = !s.was;
+  $('wBack').textContent = s.was ? t('swapBack', { c: s.was.code }) : '';
+  $('wIn').value = '';
+  listSwaps();
+  $('dSwap').showModal();
+  $('wList').scrollTop = 0;
+}
+function listSwaps() {
+  const { state, n } = cur;
+  const s = state.symbols[swapping];
+  const o = s.was || s;
+  const raw = $('wIn').value.trim().replace(/^DMC\s*/i, '');
+  const q = raw.toLowerCase();
+  const used = new Set(state.symbols.filter((v, i) => i !== swapping && n[i] && !v.fabric).map((v) => v.code));
+  const from = lab(o.hex || PLAIN);
+  let found = [...new Set(engine.dmcByCode.values())].filter((d) => d[0] !== o.code && d[0] !== s.code);
+  if (q) found = found.filter((d) => d[0].toLowerCase().startsWith(q) || q.split(/\s+/).every((w) => d[1].toLowerCase().includes(w)));
+  const exact = q && findDmc(raw);
+  const far = new Map(found.map((d) => [d, d === exact ? -1 : apart(from, lab('#' + d[2]))]));
+  if (exact && !far.has(exact) && exact[0] !== o.code && exact[0] !== s.code) { found.push(exact); far.set(exact, -1); }
+  found.sort((a, b) => far.get(a) - far.get(b));
+  $('wHead').textContent = t(q ? 'swapFound' : 'swapNear');
+  const line = (hex, top, sub, go) => {
+    const i = el('i');
+    i.style.background = `linear-gradient(90deg, ${o.hex || PLAIN} 50%, ${hex} 50%)`;
+    return el('button', { onclick: go }, i, el('span', {}, el('b', { textContent: top }), el('small', { textContent: sub })));
+  };
+  const rows = found.slice(0, q ? 30 : 8).map((d) => {
+    const hex = '#' + d[2].toLowerCase();
+    return line(hex, d[0], used.has(d[0]) ? `${d[1]} · ${t('swapUsed')}` : d[1], () => swapTo(d[0], d[1], hex));
+  });
+  if (q && !exact) rows.push(line(o.hex || PLAIN, t('swapOther', { c: raw }), '', () => swapTo(raw, '', o.hex)));
+  $('wList').replaceChildren(...rows);
+}
+function swapTo(code, name, hex) {
+  const s = cur.state.symbols[swapping];
+  // a symbol that had no number is only being named, so there is nothing to go back to
+  if (!s.was && s.code) s.was = { code: s.code, name: s.name, hex: s.hex };
+  Object.assign(s, { code, name, hex });
+  if (s.was?.code === code) delete s.was;
+  $('dSwap').close();
+  cur.dirty = true;
+  drawPalette();
+  draw();
+  saveSoon();
+}
+$('wIn').oninput = listSwaps;
+$('wIn').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); if ($('wList').children.length === 1 || findDmc($('wIn').value.trim().replace(/^DMC\s*/i, ''))) $('wList').firstChild.click(); } };
+$('wBack').onclick = () => { const w = cur.state.symbols[swapping].was; swapTo(w.code, w.name, w.hex); };
 
 /* menu */
 $('more').onclick = () => {
