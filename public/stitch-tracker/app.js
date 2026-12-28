@@ -22,10 +22,12 @@ function speak() {
   document.documentElement.lang = lang;
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
   for (const e of document.querySelectorAll('[data-l]')) e.title = e.ariaLabel = t(e.dataset.l);
-  $('lang').textContent = lang === 'vi' ? 'English' : 'Tiếng Việt';
+  for (const b of $('lang').children) b.ariaPressed = String(b.dataset.lang === lang);
 }
-$('lang').onclick = () => {
-  lang = lang === 'vi' ? 'en' : 'vi';
+$('lang').onclick = (e) => {
+  const pick = e.target.closest('[data-lang]')?.dataset.lang;
+  if (!pick || pick === lang) return;
+  lang = pick;
   memo.set('lang', lang);
   speak();
   home();
