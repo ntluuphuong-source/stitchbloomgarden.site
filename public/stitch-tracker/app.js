@@ -53,6 +53,7 @@ addEventListener('popstate', () => {
 });
 async function goHome() {
   await saveNow();
+  dropSharp();
   cur = null;
   imp = null;
   show('home');
@@ -347,7 +348,7 @@ async function keep(d, name, extra = {}) {
   const pictures = [];
   for (const [i, p] of d.pictures.entries()) {
     busy('save', i / d.pictures.length);
-    pictures.push({ c0: p.c0, r0: p.r0, cols: p.cols, rows: p.rows, blob: await toBlob(p.canvas, 'image/jpeg', 0.9) });
+    pictures.push({ c0: p.c0, r0: p.r0, cols: p.cols, rows: p.rows, place: p.place, blob: await toBlob(p.canvas, 'image/jpeg', 0.92) });
   }
   const over = await toBlob(d.over || overview(d), 'image/jpeg', 0.9);
   const { file, ...rest } = extra;
@@ -517,6 +518,7 @@ async function openChart(id) {
   state.used = Date.now();
   sel = 0;
   undoList.length = redoList.length = 0;
+  dropSharp();
   const layer = engine.newCanvas(state.cols, state.rows);
   cur = { state, chart, over: null, bitmaps: new Map(), layer, lg: layer.getContext('2d'), dirty: true };
   cur.im = cur.lg.createImageData(state.cols, state.rows);
@@ -691,6 +693,98 @@ function bitmapOf(i) {
   });
   return null;
 }
+/* Sharp picture of the part in view, drawn from the PDF itself at screen size.
+   The saved page pictures fill in while moving, and are all there is for photos and scans. */
+let sharpTimer = 0;
+let sharpJob = null;
+function dropSharp() {
+  clearTimeout(sharpTimer);
+  sharpJob?.stop();
+  sharpJob = null;
+  if (cur?.src) cur.src.then((s) => s.close?.(), () => {});
+}
+function covers(z) {
+  // is the picture still right for this view?
+  const l = Math.max(0, V.x) - V.x;
+  const u = Math.max(0, V.y) - V.y;
+  const r = Math.min(W, V.x + cur.state.cols * V.s) - V.x;
+  const b = Math.min(H, V.y + cur.state.rows * V.s) - V.y;
+  return z && z.s === V.s && z.d === D && z.x <= l + 1 && z.y <= u + 1 && z.x + z.canvas.width / D >= r - 1 && z.y + z.canvas.height / D >= b - 1;
+}
+function sharpenSoon() {
+  if (cur.dull || !cur.chart.pdf || covers(cur.sharp) || (sharpJob && covers(sharpJob.z))) return;
+  clearTimeout(sharpTimer);
+  sharpTimer = setTimeout(sharpen, 120);
+}
+async function sharpen() {
+  const mine = cur;
+  if (!mine || view !== 'work' || mine.dull) return;
+  sharpJob?.stop();
+  const px = V.s * D;
+  const [X, Y] = [Math.round(V.x * D), Math.round(V.y * D)];
+  const { cols, rows } = mine.state;
+  // the view and some room around it, in screen pixels
+  const m = Math.round(Math.min(W, H) * D * 0.2);
+  const x0 = Math.max(-m, X);
+  const y0 = Math.max(-m, Y);
+  const x1 = Math.min(Math.round(W * D) + m, X + Math.ceil(cols * px));
+  const y1 = Math.min(Math.round(H * D) + m, Y + Math.ceil(rows * px));
+  if (x1 <= x0 || y1 <= y0) return;
+  const parts = [];
+  for (const p of mine.chart.pictures) {
+    const l = Math.max(x0, Math.round(X + p.c0 * px));
+    const t = Math.max(y0, Math.round(Y + p.r0 * px));
+    const r = Math.min(x1, Math.round(X + (p.c0 + p.cols) * px));
+    const b = Math.min(y1, Math.round(Y + (p.r0 + p.rows) * px));
+    if (r > l && b > t) parts.push({ p, l, t, w: r - l, h: b - t });
+  }
+  // a big chart seen from far away: the small overview does, its symbols cannot be read anyway
+  if (!parts.length || parts.length > 6) return;
+  let task = null;
+  let off = false;
+  const z = { s: V.s, d: D, x: (x0 - X) / D, y: (y0 - Y) / D, canvas: engine.newCanvas(x1 - x0, y1 - y0) };
+  const job = { z, stop() { off = true; task?.cancel(); } };
+  sharpJob = job;
+  try {
+    mine.src ||= engine.openFile(mine.chart.pdf);
+    const src = await mine.src;
+    if (mine.chart.pictures.some((p) => p.place === undefined)) await addPlaces(mine, src);
+    if (off || mine !== cur) return;
+    const g = z.canvas.getContext('2d');
+    for (const { p, l, t, w, h } of parts) {
+      if (!p.place) { mine.dull = true; return; }
+      const page = src.pages[p.place.i];
+      if (page.rot !== p.place.rot) page.turn(p.place.rot);
+      const [a, b, c, d] = p.place.box;
+      const sx = (p.cols * px) / (c - a);
+      const sy = (p.rows * px) / (d - b);
+      const part = engine.newCanvas(w, h);
+      task = page.live(part, sx, sy, X + p.c0 * px - l - a * sx, Y + p.r0 * px - t - b * sy);
+      await task.promise;
+      if (off) return;
+      g.drawImage(part, l - x0, t - y0);
+    }
+    if (mine !== cur) return;
+    mine.sharp = z;
+    draw();
+  } catch (e) {
+    if (off) return;
+    console.warn('no sharp picture', e); // the saved pictures stay
+    mine.dull = true;
+  } finally {
+    if (sharpJob === job) sharpJob = null;
+  }
+}
+// charts saved by an earlier version of the app do not know their place in the PDF yet
+function addPlaces(mine, src) {
+  mine.finding ||= (async () => {
+    const { chart } = mine;
+    const found = await engine.findPlaces(src, chart.pictures);
+    chart.pictures.forEach((p, i) => { p.place = found[i]; });
+    if (await store.get('states', chart.id)) await store.put('charts', chart);
+  })();
+  return mine.finding;
+}
 function paint() {
   frame = 0;
   if (!cur || !W) return;
@@ -708,6 +802,7 @@ function paint() {
   const c1 = Math.min(cols, Math.ceil((W - x) / s));
   const r1 = Math.min(rows, Math.ceil((H - y) / s));
   g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
   if (cur.over) g.drawImage(cur.over, x, y, cols * s, rows * s);
   const fine = !cur.over || s * D > (cur.over.width / cols) * 1.15;
   if (fine)
@@ -716,6 +811,13 @@ function paint() {
       const b = bitmapOf(i);
       if (b) g.drawImage(b, x + p.c0 * s, y + p.r0 * s, p.cols * s, p.rows * s);
     });
+  const z = cur.sharp;
+  if (z && z.s >= Math.min(s, chart.C / D) * 0.9) {
+    // on whole screen pixels, so that nothing is blurred by resampling
+    const k = s / z.s;
+    g.drawImage(z.canvas, Math.round(x * D) / D + z.x * k, Math.round(y * D) / D + z.y * k, (z.canvas.width / D) * k, (z.canvas.height / D) * k);
+  }
+  sharpenSoon();
   g.imageSmoothingEnabled = false;
   g.drawImage(cur.layer, x, y, cols * s, rows * s);
   g.imageSmoothingEnabled = true;

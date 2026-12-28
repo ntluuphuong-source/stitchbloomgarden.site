@@ -54,7 +54,9 @@ async function openPdf(file, askPassword) {
       no: i,
       w: vp.width,
       h: vp.height,
+      rot: 0,
       turn(deg) {
+        this.rot = deg;
         vp = p.getViewport({ scale: 1, rotation: (((p.rotate + deg) % 360) + 360) % 360 });
         this.w = vp.width;
         this.h = vp.height;
@@ -65,6 +67,13 @@ async function openPdf(file, askPassword) {
         g.fillRect(0, 0, canvas.width, canvas.height);
         await p.render({ canvasContext: g, viewport: vp, transform: [a, 0, 0, d, e, f] }).promise;
         p.cleanup();
+      },
+      // for the screen: keeps the parsed page, so the next zoom step is quick, and can be stopped
+      live(canvas, a, d, e, f) {
+        const g = canvas.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        return p.render({ canvasContext: g, viewport: vp, transform: [a, 0, 0, d, e, f] });
       },
       async text() {
         const tc = await p.getTextContent();
@@ -97,7 +106,7 @@ async function openPdf(file, askPassword) {
       },
     });
   }
-  return { pages, kind: 'pdf' };
+  return { pages, kind: 'pdf', close: () => task.destroy() };
 }
 
 async function openImage(file) {
@@ -573,10 +582,49 @@ export async function detectGrid(page, prior, tryAngles) {
 
 /* ---------- cutting the grid into equal cells ---------- */
 
-export function cellSize(grids) {
-  let c = 32;
+export function cellSize(grids, most = 32) {
+  let c = most;
   for (const g of grids) c = Math.min(c, Math.sqrt(MAX_AREA / (g.cols * g.rows)), 4096 / g.cols, 4096 / g.rows);
   return Math.max(8, Math.floor(c / 2) * 2);
+}
+
+const isStraight = ([a, b, c, d]) => Math.abs(a[1] - b[1]) + Math.abs(a[0] - d[0]) + Math.abs(b[0] - c[0]) + Math.abs(c[1] - d[1]) < 0.01;
+// Where in the PDF a chart page is, so that it can be drawn again at any size
+const placeOf = (src, p) => (src.kind === 'pdf' && isStraight(p.grid.quad) ? { i: src.pages.indexOf(p.page), rot: p.page.rot, box: [...p.grid.quad[0], ...p.grid.quad[2]] } : null);
+
+// Finds those places for a chart that was saved without them, by comparing pictures.
+// blobs = the saved page pictures with their cols and rows
+export async function findPlaces(src, saved) {
+  const K = 6;
+  const small = (draw, cols, rows) => {
+    const c = newCanvas(cols * K, rows * K);
+    const g = ctx2d(c);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(draw, 0, 0, c.width, c.height);
+    return g.getImageData(0, 0, c.width, c.height).data;
+  };
+  const all = (await analyse(src)).flatMap((v) => v.pages).filter((p) => placeOf(src, p));
+  const seen = new Map();
+  const out = [];
+  for (const q of saved) {
+    const bmp = await createImageBitmap(q.blob);
+    const want = small(bmp, q.cols, q.rows);
+    bmp.close();
+    let best = null;
+    let low = 14; // mean difference per colour channel; the same page stays far below, another style far above
+    for (const p of all) {
+      if (p.grid.cols !== q.cols || p.grid.rows !== q.rows) continue;
+      if (!seen.has(p)) seen.set(p, small(await gridPicture(p.page, p.grid, cellSize([p.grid], 24)), q.cols, q.rows));
+      const have = seen.get(p);
+      let d = 0;
+      for (let i = 0; i < have.length; i++) d += Math.abs(have[i] - want[i]);
+      d /= have.length * 0.75;
+      if (d < low) [low, best] = [d, p];
+    }
+    out.push(best && placeOf(src, best));
+    await pause();
+  }
+  return out;
 }
 
 // Picture of the grid only, with every cell exactly C x C pixels.
@@ -584,7 +632,7 @@ export async function gridPicture(page, g, C) {
   const W = g.cols * C;
   const H = g.rows * C;
   const [a, b, c, d] = g.quad;
-  const straight = Math.abs(a[1] - b[1]) + Math.abs(a[0] - d[0]) + Math.abs(b[0] - c[0]) + Math.abs(c[1] - d[1]) < 0.01;
+  const straight = isStraight(g.quad);
   const out = newCanvas(W, H);
   if (straight) {
     const sx = W / (b[0] - a[0]);
@@ -1431,11 +1479,22 @@ export async function readVersion(src, v, onStep = () => {}) {
   // now that repeated strips are gone the counts are exact: match the key one last time
   codes = matchKey(rows, clusters, small);
 
-  const pic = clusters.map((c) => {
-    const small = newCanvas(C - 2 * margin, C - 2 * margin);
-    ctx2d(small).drawImage(crop(c), -margin, -margin);
-    return small.toDataURL('image/png');
-  });
+  // the symbols for the thread list, from a larger picture where there is room for one
+  const big = cellSize(v.pages.map((p) => p.grid), 72);
+  const edge = Math.round(big * 0.1);
+  const pic = new Array(clusters.length);
+  for (const [pi, p] of v.pages.entries()) {
+    const mine = clusters.map((c, i) => [c, i]).filter(([c]) => c.at[0] === pi && c.n > 0);
+    if (!mine.length) continue;
+    const from = big > C && src.kind === 'pdf' ? await gridPicture(p.page, p.grid, big) : null;
+    const k = from ? big : C;
+    const m = from ? edge : margin;
+    for (const [c, i] of mine) {
+      const small = newCanvas(k - 2 * m, k - 2 * m);
+      ctx2d(small).drawImage(from || pics[pi], -(c.at[1] % p.grid.cols) * k - m, -Math.floor(c.at[1] / p.grid.cols) * k - m);
+      pic[i] = small.toDataURL('image/png');
+    }
+  }
   const used = clusters.map((c) => c.n > 0);
   const symbols = clusters.map((c, i) => {
     const dmc = codes[i] && dmcByCode.get(codes[i].toUpperCase());
@@ -1455,5 +1514,5 @@ export async function readVersion(src, v, onStep = () => {}) {
   const back = new Map(slot.map((i, k) => [i + 1, k + 1]));
   cells.forEach((id, i) => id && (cells[i] = back.get(id)));
   const kept = slot.map((i) => symbols[i]);
-  return { C, cols: v.cols, rows: v.rows, cells, symbols: kept, look: v.look, level, keyCodes: [...new Set(rows.map((r) => r.code))], pictures: v.pages.map((p, i) => ({ canvas: pics[i], c0: p.c0, r0: p.r0, cols: p.grid.cols, rows: p.grid.rows })) };
+  return { C, cols: v.cols, rows: v.rows, cells, symbols: kept, look: v.look, level, keyCodes: [...new Set(rows.map((r) => r.code))], pictures: v.pages.map((p, i) => ({ canvas: pics[i], c0: p.c0, r0: p.r0, cols: p.grid.cols, rows: p.grid.rows, place: placeOf(src, p) })) };
 }
