@@ -1,0 +1,14 @@
+{
+  "name": "Stitch Tracker",
+  "short_name": "Stitch Tracker",
+  "description": "Open a cross stitch chart and mark finished stitches",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#b01e2e",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

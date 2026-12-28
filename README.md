@@ -30,3 +30,11 @@ npm run dev
 - Framework preset: **Astro**
 - Build command: `npm run build`
 - Build output directory: `dist`
+
+## App đánh dấu mũi thêu (Stitch Tracker)
+
+Nằm ở `public/stitch-tracker/`, mở tại `/stitch-tracker/` trên web. App chạy hoàn toàn trong trình duyệt của khách: file PDF và tiến độ không gửi lên máy chủ.
+
+- `engine.js`: đọc lưới, ký hiệu và bảng màu từ PDF hoặc ảnh
+- `app.js`: màn hình đánh dấu; `text.js`: chữ tiếng Việt và tiếng Anh; `store.js`: lưu tiến độ và sao lưu
+- `vendor/`: thư viện pdf.js 4.10.38 (giấy phép Apache 2.0)
