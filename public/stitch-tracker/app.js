@@ -618,11 +618,30 @@ function hold() {
 let frame = 0;
 const draw = () => { if (!frame) frame = requestAnimationFrame(paint); };
 
-const TINT = { marker: [38, 150, 92, 150], fade: [255, 255, 255, 215] };
+// marker pens; the first one wins when several suit the chart equally well
+const PENS = { pink: '#ff2e9a', orange: '#ff7a00', purple: '#8b3dff', cyan: '#00b8d9', green: '#26965c' };
+const PEN_ALPHA = 195;
+// The pen whose ink looks least like the colours printed in the chart
+function autoPen() {
+  const { state, n } = cur;
+  // unfinished cells keep the printed colour, also after a thread was replaced
+  const there = state.symbols.map((s, i) => [s.fabric ? 0 : n[i], (s.was || s).hex]).filter(([k, hex]) => k && hex).map(([k, hex]) => [Math.sqrt(k), lab(hex)]);
+  let best = 'pink';
+  let low = Infinity;
+  for (const [name, hex] of Object.entries(PENS)) {
+    const p = lab(hex);
+    let v = 0;
+    for (const [k, q] of there) v += k * Math.exp(-((Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / 40) ** 2));
+    if (v < low - 0.01) [low, best] = [v, name];
+  }
+  return best;
+}
+const FADE = [255, 255, 255, 215];
 function paintLayer() {
   const { state, im, lg } = cur;
   const d = im.data;
   const col = state.symbols.map((q) => rgb(q.hex || PLAIN));
+  const tint = state.style === 'fade' ? FADE : [...rgb(PENS[state.pen] || PENS[autoPen()]), PEN_ALPHA];
   for (let i = 0, o = 0; i < state.cells.length; i++, o += 4) {
     const id = state.cells[i];
     let r = 255;
@@ -631,7 +650,7 @@ function paintLayer() {
     let a = 0;
     if (id && state.done[i]) {
       if (state.style === 'thread') [r, g, b, a] = [...col[id - 1], 255];
-      else [r, g, b, a] = TINT[state.style];
+      else [r, g, b, a] = tint;
     }
     if (sel && id !== sel) {
       // everything but the chosen colour steps back
@@ -1238,14 +1257,37 @@ $('wBack').onclick = () => { const w = cur.state.symbols[swapping].was; swapTo(w
 
 /* menu */
 $('more').onclick = () => {
-  for (const b of $('style').children) b.ariaPressed = String(b.dataset.v === cur.state.style);
+  showStyle();
   $('dMenu').showModal();
+};
+function showStyle() {
+  const { state } = cur;
+  for (const b of $('style').children) b.ariaPressed = String(b.dataset.v === state.style);
+  $('penSet').hidden = state.style !== 'marker';
+  $('pens').replaceChildren(...['', ...Object.keys(PENS)].map((k) => {
+    const b = el('button', { textContent: k ? '' : t('penAuto'), title: t(k ? 'pen_' + k : 'penAutoL'), ariaPressed: String((state.pen || '') === k) });
+    b.ariaLabel = b.title;
+    b.dataset.pen = k;
+    if (k) b.style.background = PENS[k];
+    return b;
+  }));
+}
+$('pens').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const k = b.dataset.pen;
+  cur.state.pen = k;
+  showStyle();
+  $('pens').querySelector(`[data-pen="${k}"]`).focus();
+  cur.dirty = true;
+  draw();
+  saveSoon();
 };
 $('style').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   cur.state.style = b.dataset.v;
-  for (const q of $('style').children) q.ariaPressed = String(q === b);
+  showStyle();
   cur.dirty = true;
   draw();
   saveSoon();
