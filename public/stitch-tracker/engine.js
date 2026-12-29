@@ -1358,6 +1358,16 @@ function matchKey(rows, clusters, small) {
 
 /* ---------- putting it together ---------- */
 
+// Does a page of this PDF carry one of the shop names, for example in the line at its foot?
+export async function carries(src, names) {
+  if (src.kind !== 'pdf') return false;
+  for (const p of src.pages) {
+    const all = (await p.text()).map((w) => w.s).join('').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (names.some((n) => all.includes(n))) return true;
+  }
+  return false;
+}
+
 // Finds every chart page. Returns versions = [{ look, pages, cols, rows, placed }], best first.
 export async function analyse(src, onStep = () => {}) {
   const found = new Array(src.pages.length).fill(null);

@@ -19,6 +19,7 @@ let lang = memo.get('lang') || ((navigator.languages || [navigator.language]).so
 const t = (k, v = {}) => (TEXT[k] ? TEXT[k][lang === 'vi' ? 0 : 1] : k).replace(/\{(\w+)\}/g, (_, n) => v[n]);
 const num = (n) => Number(n).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US');
 function speak() {
+  if (document.querySelector('meta[name=stitch-shops]')) document.querySelector('[data-t=openHint]')?.setAttribute('data-t', 'openHintShop');
   document.documentElement.lang = lang;
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
   for (const e of document.querySelectorAll('[data-l]')) e.title = e.ariaLabel = t(e.dataset.l);
@@ -218,12 +219,21 @@ addEventListener('drop', (e) => {
   if (f && view === 'home') take(f);
 });
 
+// The website copy opens the shop's own patterns only; without this list every chart opens
+const SHOPS = (document.querySelector('meta[name=stitch-shops]')?.content || '').split(/\s+/).filter(Boolean);
+const refuse = async () => { idle(); await ask(t('notOurs'), t('notOursT'), { no: false }); };
 const step = (name, i, n) => busy(name, n > 1 ? i / n : undefined);
 async function take(file) {
   try {
     busy('open');
     if (/\.json$/i.test(file.name) || file.type === 'application/json') {
       const { chart, state } = store.unpack(await file.text());
+      if (SHOPS.length && !state.sample) {
+        const pdf = chart.pdf && await engine.openFile(chart.pdf);
+        const ours = pdf && await engine.carries(pdf, SHOPS);
+        pdf?.close?.();
+        if (!ours) return refuse();
+      }
       const old = await store.get('states', state.id);
       if (old) chart.id = state.id = newId(); // keep what is already here
       state.used = Date.now();
@@ -236,6 +246,7 @@ async function take(file) {
       $('busy').hidden = true;
       return ask(t('pw'), t('pwT'), { input: '', type: 'password' });
     });
+    if (SHOPS.length && !(await engine.carries(src, SHOPS))) return refuse();
     imp = { file, src, name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() };
     imp.versions = await engine.analyse(src, step);
     if (!imp.versions.length) {
