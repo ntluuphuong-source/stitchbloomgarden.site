@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Stitch Tracker</title>
+<meta name="claude:search" content="A cross stitch progress tracker that runs in the browser. Open a chart as PDF or picture, and it reads the grid, the symbols and the colour key, then lets you highlight one colour, mark finished stitches, park threads and follow your progress. White workspace with a red sampler border; similar to Pattern Keeper.">
+<meta name="description" content="Open a cross stitch chart PDF, highlight one colour at a time and mark the stitches you have finished. Free, on computer, iPhone, iPad and Android.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex"><!-- not announced yet; remove when the app goes in the menu -->
+<meta name="theme-color" content="#b01e2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stitch Tracker">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="home">
+
+<main id="home">
+  <header class="band">
+    <canvas id="motif" aria-hidden="true"></canvas>
+    <div class="in">
+      <div class="top"><h1>Stitch Tracker</h1><div id="lang" role="group" aria-label="Ngôn ngữ / Language"><button data-lang="vi" lang="vi">Tiếng Việt</button><button data-lang="en" lang="en">English</button></div></div>
+      <p data-t="intro"></p>
+      <button id="open" class="big"><svg><use href="#i-file"/></svg><span data-t="open"></span></button>
+      <p class="hint" data-t="openHint"></p>
+    </div>
+  </header>
+  <section class="in">
+    <h2 data-t="mine"></h2>
+    <div id="cards"></div>
+    <p id="nostore" class="warn" hidden data-t="nostore"></p>
+    <p class="hint" data-t="keep"></p>
+    <p class="hint foot"><a href="https://stitchbloomgarden.site" data-t="shop"></a></p>
+  </section>
+</main>
+
+<main id="check" hidden>
+  <header class="bar"><button data-go="home" class="icon" data-l="back"><svg><use href="#i-back"/></svg></button><h2 data-t="checkTitle"></h2></header>
+  <div class="cols">
+    <div class="pic"><canvas id="preview"></canvas></div>
+    <div class="side">
+      <label><span data-t="name"></span><input id="pname" autocomplete="off" maxlength="80"></label>
+      <dl id="facts"></dl>
+      <p id="note" class="warn" hidden></p>
+      <label id="verBox"><span data-t="version"></span><select id="ver"></select></label>
+      <details id="layBox"><summary data-t="layout"></summary>
+        <p class="hint" data-t="layoutHint"></p>
+        <div class="row3">
+          <label><span data-t="across"></span><input id="across" type="number" inputmode="numeric" min="1"></label>
+          <label><span data-t="order"></span><select id="order"><option value="row" data-t="orderRow"></option><option value="col" data-t="orderCol"></option></select></label>
+          <label><span data-t="overlap"></span><input id="overlap" type="number" inputmode="numeric" min="0" max="20"></label>
+        </div>
+        <button id="relay" data-t="relay"></button>
+      </details>
+      <button id="toGrid" data-t="manual"></button>
+      <button id="start" class="big" data-t="start"></button>
+    </div>
+  </div>
+</main>
+
+<main id="grid" hidden>
+  <header class="bar"><button id="gridBack" class="icon" data-l="back"><svg><use href="#i-back"/></svg></button><h2 data-t="gridTitle"></h2></header>
+  <div class="cols">
+    <div class="pic"><canvas id="gpage"></canvas></div>
+    <div class="side">
+      <p data-t="gridHelp"></p>
+      <div class="row3 pager"><button id="gprev" data-l="prev"><svg><use href="#i-back"/></svg></button><b id="gno"></b><button id="gnext" data-l="next"><svg class="flip"><use href="#i-back"/></svg></button></div>
+      <label class="tick"><input type="checkbox" id="gon"><span data-t="isChart"></span></label>
+      <div class="row3">
+        <label><span data-t="gcols"></span><input id="gcols" type="number" inputmode="numeric" min="1" max="400"></label>
+        <label><span data-t="grows"></span><input id="grows" type="number" inputmode="numeric" min="1" max="400"></label>
+      </div>
+      <button id="gsame" data-t="gsame"></button>
+      <button id="gok" class="big" data-t="gok"></button>
+    </div>
+  </div>
+</main>
+
+<main id="work" hidden>
+  <header class="bar">
+    <button data-go="home" class="icon" data-l="back"><svg><use href="#i-back"/></svg></button>
+    <div class="who"><b id="wname"></b><span id="wpct"></span></div>
+    <button id="lock" class="icon" aria-pressed="false"><svg><use href="#i-unlock"/></svg></button>
+    <button id="undo" class="icon" data-l="undo"><svg><use href="#i-undo"/></svg></button>
+    <button id="redo" class="icon" data-l="redo"><svg class="flip"><use href="#i-undo"/></svg></button>
+    <button id="fit" class="icon" data-l="fit"><svg><use href="#i-fit"/></svg></button>
+    <button id="more" class="icon" data-l="more"><svg><use href="#i-more"/></svg></button>
+  </header>
+  <div class="prog"><i id="wbar"></i></div>
+  <div id="stage">
+    <canvas id="chart" tabindex="0"></canvas>
+    <div id="active" hidden>
+      <img id="aPic" alt=""><i id="aSw"></i>
+      <div><b id="aCode"></b><span id="aLeft"></span></div>
+      <button id="aNext" class="icon" data-l="nearest"><svg><use href="#i-find"/></svg></button>
+      <button id="aEdit" class="icon" data-l="edit"><svg><use href="#i-edit"/></svg></button>
+      <button id="aOff" class="icon" data-l="clear"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <p id="toast" role="status"></p>
+  </div>
+  <nav id="tools">
+    <button data-tool="pan"><svg><use href="#i-hand"/></svg><span data-t="tPan"></span></button>
+    <button data-tool="pen"><svg><use href="#i-stitch"/></svg><span data-t="tPen"></span></button>
+    <button data-tool="rect"><svg><use href="#i-rect"/></svg><span data-t="tRect"></span></button>
+    <button data-tool="ten"><svg><use href="#i-ten"/></svg><span data-t="tTen"></span></button>
+    <button data-tool="pin"><svg><use href="#i-pin"/></svg><span data-t="tPin"></span></button>
+  </nav>
+  <aside id="pal">
+    <div class="palTop"><h3 data-t="colours"></h3>
+      <select id="sort"><option value="n" data-t="sortN"></option><option value="left" data-t="sortLeft"></option><option value="code" data-t="sortCode"></option></select>
+      <label class="tick"><input type="checkbox" id="hideDone"><span data-t="hideDone"></span></label>
+      <button id="palClose" class="icon" data-l="close"><svg><use href="#i-x"/></svg></button></div>
+    <button id="palOpen" data-l="allColours"><svg><use href="#i-list"/></svg></button>
+    <div id="list"></div>
+  </aside>
+</main>
+
+<dialog id="dMenu"><h3 data-t="options"></h3>
+  <fieldset><legend data-t="markStyle"></legend><div class="seg" id="style">
+    <button data-v="thread" data-t="sThread"></button><button data-v="marker" data-t="sMarker"></button><button data-v="fade" data-t="sFade"></button></div></fieldset>
+  <fieldset id="penSet"><legend data-t="penColour"></legend><div id="pens"></div></fieldset>
+  <button id="mFit" data-t="fit"></button>
+  <button id="mStats" data-t="stats"></button>
+  <button id="mPdf" data-t="original"></button>
+  <button id="mBackup" data-t="backup"></button>
+  <button id="mRename" data-t="rename"></button>
+  <button data-close data-t="close"></button></dialog>
+
+<dialog id="dStats"><h3 data-t="stats"></h3><dl id="sFacts"></dl><h4 data-t="last14"></h4><div id="days"></div><button data-close data-t="close"></button></dialog>
+
+<dialog id="dSym"><h3 data-t="editSym"></h3>
+  <div class="symHead"><img id="ePic" alt=""><span id="eN"></span></div>
+  <label><span data-t="code"></span><input id="eCode" autocomplete="off" maxlength="12"></label>
+  <label><span data-t="cname"></span><input id="eName" autocomplete="off" maxlength="60"></label>
+  <label><span data-t="colour"></span><input id="eHex" type="color"></label>
+  <label class="tick"><input type="checkbox" id="eFabric"><span data-t="fabric"></span></label>
+  <label><span data-t="merge"></span><select id="eMerge"></select></label>
+  <div class="acts"><button data-close data-t="cancel"></button><button id="eSave" class="pri" data-t="save"></button></div></dialog>
+
+<dialog id="dSwap"><h3 data-t="swap"></h3>
+  <div class="symHead"><img id="wPic" alt=""><i id="wSw"></i><div><small data-t="swapOrig"></small><b id="wOrig"></b><span id="wNow"></span></div></div>
+  <label><span data-t="swapFind"></span><input id="wIn" autocomplete="off" maxlength="40" enterkeyhint="done"></label>
+  <div><h4 id="wHead"></h4><div id="wList"></div></div>
+  <button id="wBack"></button>
+  <button data-close data-t="cancel"></button></dialog>
+
+<dialog id="dAsk"><h3 id="qTitle"></h3><p id="qText"></p><input id="qIn" autocomplete="off"><div class="acts"><button id="qNo" data-t="cancel"></button><button id="qYes" class="pri"></button></div></dialog>
+
+<dialog id="dPdf"><div class="pager row3"><button id="oPrev" data-l="prev"><svg><use href="#i-back"/></svg></button><b id="oNo"></b><button id="oNext" data-l="next"><svg class="flip"><use href="#i-back"/></svg></button></div><div class="scroll"><canvas id="oPage"></canvas></div><button data-close data-t="close"></button></dialog>
+
+<div id="busy" hidden><div><canvas id="busyPic" width="150" height="150"></canvas><b id="busyText"></b><progress id="busyBar" max="1"></progress><button id="busyStop" data-t="cancel"></button></div></div>
+<div id="drop" hidden><b data-t="dropHere"></b></div>
+<input type="file" id="file" accept=".pdf,application/pdf,image/*,.json,application/json" hidden>
+
+<svg hidden><defs>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3"/></symbol>
+<symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></symbol>
+<symbol id="i-find" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 11h14v10H5zM8 11V7a4 4 0 018 0v4M12 15v2"/></symbol>
+<symbol id="i-unlock" viewBox="0 0 24 24"><path d="M5 11h14v10H5zM8 11V7a4 4 0 017.700-1.500M12 15v2"/></symbol>
+<symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3L9.5 5.500M12 3l2.500 2.500M12 21l-2.500-2.500M12 21l2.500-2.500M3 12l2.500-2.500M3 12l2.500 2.500M21 12l-2.500-2.500M21 12l-2.500 2.500"/></symbol>
+<symbol id="i-stitch" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke-width="4"/></symbol>
+<symbol id="i-rect" viewBox="0 0 24 24"><path d="M4 6h16v12H4z" stroke-dasharray="3 2.500"/></symbol>
+<symbol id="i-ten" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9.300h16M4 14.600h16M9.300 4v16M14.600 4v16"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6-6.500 6-11a6 6 0 10-12 0c0 4.500 6 11 6 11z"/><circle cx="12" cy="10" r="2"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h3v3H4zM4 15h3v3H4zM11 7.500h9M11 16.500h9"/></symbol>
+</defs></svg>
+<script type="module" src="app.js"></script>
+</body>
+</html>
