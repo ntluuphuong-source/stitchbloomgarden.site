@@ -7,6 +7,7 @@ export const TEXT = {
   keep: ['Tiến độ được lưu trong trình duyệt này. Hãy tải bản sao lưu (nút ⋯ trong mẫu) nếu bạn đổi máy hoặc xoá dữ liệu trình duyệt. Muốn mở lại bản sao lưu, bấm nút mở file ở trên.', 'Progress is kept in this browser. Save a backup (the ⋯ button inside a chart) before you change device or clear browser data. To restore it, open the backup file with the button above.'],
   nostore: ['Trình duyệt đang chặn việc lưu dữ liệu, nên tiến độ sẽ mất khi đóng trang. Hãy tải bản sao lưu trước khi đóng.', 'This browser blocks storage, so progress is lost when the page closes. Save a backup first.'],
   shop: ['Mẫu thêu của StitchBloomGarden', 'Cross stitch patterns by StitchBloomGarden'],
+  row: ['Mẫu thêu của shop', 'Our patterns on Etsy'], rowStop: ['Dừng chạy', 'Pause'], rowGo: ['Chạy tiếp', 'Play'],
   back: ['Quay lại', 'Back'], prev: ['Trang trước', 'Previous page'], next: ['Trang sau', 'Next page'],
   close: ['Đóng', 'Close'], cancel: ['Huỷ', 'Cancel'], save: ['Lưu', 'Save'], ok: ['Đồng ý', 'OK'],
   checkTitle: ['Kiểm tra mẫu', 'Check the chart'],
