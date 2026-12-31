@@ -23,6 +23,7 @@ function speak() {
   document.documentElement.lang = lang;
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
   for (const e of document.querySelectorAll('[data-l]')) e.title = e.ariaLabel = t(e.dataset.l);
+  if (!$('ads').hidden) showAdsButton();
   for (const b of $('lang').children) b.ariaPressed = String(b.dataset.lang === lang);
 }
 $('lang').onclick = (e) => {
@@ -197,6 +198,66 @@ async function home() {
     }),
   );
 }
+
+/* ---------- the shop's patterns, a slowly moving row ---------- */
+let adsMoving = !matchMedia('(prefers-reduced-motion:reduce)').matches && memo.get('adsStop') !== '1';
+let adsRest = 0; // stands still until this moment, after a touch or swipe
+let adsHeld = false; // pointer or keyboard focus is on it
+function showAdsButton() {
+  $('adsStop').title = $('adsStop').ariaLabel = t(adsMoving ? 'rowStop' : 'rowGo');
+  $('adsStop').querySelector('use').setAttribute('href', adsMoving ? '#i-pause' : '#i-play');
+}
+async function startAds() {
+  // shop.json comes from the website build; copies of the app hosted elsewhere simply have no row
+  let list;
+  try {
+    if (!navigator.onLine) return;
+    const r = await fetch('shop.json');
+    list = r.ok && await r.json();
+  } catch { return; }
+  if (!Array.isArray(list) || list.length < 8) return;
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  const row = $('adsRow');
+  const card = (p, copy) => {
+    const a = el('a', { href: p.url, target: '_blank', rel: 'noopener', draggable: false },
+      el('img', { src: p.image, alt: '', width: 150, height: 150, loading: 'lazy', draggable: false }), el('span', { textContent: p.name }));
+    if (copy) { a.tabIndex = -1; a.ariaHidden = 'true'; }
+    return a;
+  };
+  const some = list.slice(0, 30);
+  row.replaceChildren(...some.map((p) => card(p)), ...some.map((p) => card(p, true))); // twice, so that it can run round
+  $('ads').hidden = false;
+  showAdsButton();
+  const rest = (ms) => { adsRest = performance.now() + ms; };
+  row.onpointerenter = (e) => { if (e.pointerType === 'mouse') adsHeld = true; };
+  row.onpointerleave = () => { adsHeld = false; };
+  row.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) adsHeld = true; });
+  row.addEventListener('focusout', () => { adsHeld = false; });
+  for (const n of ['touchstart', 'touchmove', 'wheel']) row.addEventListener(n, () => rest(4000), { passive: true });
+  let x = 0;
+  let was = performance.now();
+  const go = (now) => {
+    const dt = Math.min(100, now - was);
+    was = now;
+    if (view === 'home' && !document.hidden) {
+      const round = row.children[some.length].offsetLeft - row.children[0].offsetLeft;
+      if (adsMoving && !adsHeld && now > adsRest && round) {
+        x = (x + dt * 0.035) % round; // 35 px a second
+        row.scrollLeft = x;
+      } else x = round ? row.scrollLeft % round : 0; // go on from where the person left it
+    }
+    requestAnimationFrame(go);
+  };
+  requestAnimationFrame(go);
+}
+$('adsStop').onclick = () => {
+  adsMoving = !adsMoving;
+  memo.set('adsStop', adsMoving ? '0' : '1');
+  showAdsButton();
+};
 
 /* ---------- importing ---------- */
 let imp = null; // { src, versions, pick, data, file }
@@ -1512,3 +1573,4 @@ if (!(await store.all('states')).length && memo.get('nosample') !== '1') {
 show('home');
 await home();
 if ('serviceWorker' in navigator && !window.claude && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+startAds();
