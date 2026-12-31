@@ -1,0 +1,3 @@
+# always check for a newer version of the app
+/stitch-tracker/*
+  Cache-Control: no-cache
